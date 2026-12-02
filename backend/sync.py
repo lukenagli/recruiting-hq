@@ -263,12 +263,16 @@ def first_start(uid: int) -> str:
     return "" if synced else FIRST_SYNC_FROM
 
 
-def reread_from(uid: int, since: str) -> int:
+def reread_from(uid: int, since: str, calendar: bool = False) -> int:
     """The next refresh reads every Outlook folder again from `since` (YYYY-MM-DD), e.g. after the filing
-    rules changed. The calendar keeps its own record. Returns how many folders were moved back."""
+    rules changed. The calendar keeps its own record; with `calendar`, only the calendar is moved back (invites that
+    came while filing was failing). Returns how many folders were moved back."""
     ensure()
     start = f"{since}T00:00:00"
     with connect() as conn:
+        if calendar:
+            return conn.execute("UPDATE sync_state SET last_at = ?, last_keys = '' WHERE user_id = ? AND source = 'outlook' "
+                                "AND conversation = 'Calendar' AND last_at > ?", (start, uid, start)).rowcount
         conn.execute("DELETE FROM sync_seen WHERE user_id = ?", (uid,))
         return conn.execute("UPDATE sync_state SET last_at = ?, last_keys = '' WHERE user_id = ? AND source = 'outlook' "
                             "AND conversation != 'Calendar' AND last_at > ?", (start, uid, start)).rowcount
@@ -722,7 +726,7 @@ async def ingest(user: dict, chosen: Chosen, batch: Batch) -> dict:
         relevant = [i for i in fresh if RELEVANT.search(i.text) or EMAIL_WORDS.search(i.text)]
     else:
         relevant = [i for i in fresh if not (batch.group_chat or club) or RELEVANT.search(i.text) or (club and CLUB_WORDS.search(i.text))]
-    filed, note = 0, ""
+    filed, note, failed = 0, "", ""
     if relevant and club:
         filed, note = await _club_feed(uid, chosen, batch, relevant)
     elif relevant:
@@ -731,9 +735,10 @@ async def ingest(user: dict, chosen: Chosen, batch: Batch) -> dict:
         for i in relevant:  # one model run per ~40k characters or MAX_ITEMS messages
             if chunk and (size + len(i.text) > MAX_CHARS or len(chunk) >= MAX_ITEMS):
                 brief = _brief(uid, "\n".join(i.text for i in chunk)) if batch.source == "outlook" else ""
-                await assistant.run(user, chosen, _message(batch, chunk, sc["short"] or "my school", brief=brief, uid=uid), [], transcript=True,
-                                    filing=batch.source == "outlook")
+                out = await assistant.run(user, chosen, _message(batch, chunk, sc["short"] or "my school", brief=brief, uid=uid), [], transcript=True,
+                                          filing=batch.source == "outlook")
                 filed += len(chunk)
+                failed = failed or (out["reply"][:160] if out.get("outcome", "ok") != "ok" else "")
                 chunk, size = [], 0
             chunk.append(i)
             size += len(i.text) + 60
@@ -743,6 +748,9 @@ async def ingest(user: dict, chosen: Chosen, batch: Batch) -> dict:
                                       filing=batch.source == "outlook")
             filed += len(chunk)
             note = out["reply"][:400]
+            failed = failed or (out["reply"][:160] if out.get("outcome", "ok") != "ok" else "")
+    if failed:  # the model couldn't file it (a dead key, an outage): keep the place, so the next refresh reads it again
+        return _log(uid, now, batch, len(batch.items), len(fresh), filed, f"Filing stopped ({failed}); it is read again on the next refresh.")
     top = max((i.at for i in fresh), default="")
     if batch.seen_until[:10] >= SEASON_START and batch.seen_until > max(top, last_at or ""):
         top = batch.seen_until  # a screened folder: the emails passed over up to here needn't be looked at again

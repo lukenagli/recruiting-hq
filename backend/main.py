@@ -801,13 +801,14 @@ def todo_done(entry_id: int, user: dict = Depends(current_user)):
 
 class RereadRequest(BaseModel):
     since: str
+    calendar: bool = False  # only the calendar
 
 
 @app.post("/api/sync/reread")
 def sync_reread(req: RereadRequest, user: dict = Depends(current_user)):
     if not re.fullmatch(r"20\d\d-\d\d-\d\d", req.since):
         raise HTTPException(status_code=400, detail="since must be YYYY-MM-DD")
-    return {"folders": sync.reread_from(user["id"], req.since)}
+    return {"folders": sync.reread_from(user["id"], req.since, req.calendar)}
 
 
 class FolderRecord(BaseModel):

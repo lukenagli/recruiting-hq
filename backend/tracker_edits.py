@@ -132,6 +132,16 @@ def _op(conn, uid: int, op: dict) -> str:
         conn.execute("DELETE FROM links WHERE user_id = ? AND (src = ? OR dst = ?)", (uid, f"person:{person['id']}", f"person:{person['id']}"))
         conn.execute("DELETE FROM people WHERE id = ? AND user_id = ?", (person["id"], uid))
         return f"Removed {person['name']}"
+    if kind == "delete_bank":  # {bank}: a bank with nothing left on it (no people, no entries) comes off the tracker
+        bank = nz.bank(op["bank"])
+        if not conn.execute("SELECT 1 FROM my_banks WHERE user_id = ? AND bank = ?", (uid, bank)).fetchone():
+            raise EditError(f"No bank called {bank}.")
+        if conn.execute("SELECT 1 FROM people WHERE user_id = ? AND bank = ? UNION SELECT 1 FROM interactions WHERE user_id = ? AND bank = ?",
+                        (uid, bank, uid, bank)).fetchone():
+            raise EditError(f"{bank} still has people or entries; remove those first.")
+        for table in ("my_banks", "bank_facts", "links", "cover_letters"):
+            conn.execute(f"DELETE FROM {table} WHERE user_id = ? AND bank = ?", (uid, bank))
+        return f"Removed {bank}"
     if kind == "add_entry":  # an event or step by hand: {bank, kind, title, date, status, summary, format, date_note, thank_you, people: [{name, title, grp, notes}]}
         return add_entry(conn, uid, op)
     if kind == "add_questions":  # what was asked in a chat: {entry_id, asked_me: [...], i_asked: [...]}
