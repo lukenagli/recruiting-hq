@@ -494,6 +494,17 @@ def save_ai_key(req: KeyRequest, user: dict = Depends(current_user)):
         raise HTTPException(status_code=400, detail=str(err))
 
 
+@app.post("/api/settings/ai/check")
+async def check_ai_key(user: dict = Depends(current_user)):
+    """One tiny call with the key this account uses, so a key that expired or ran out of credit shows up right away."""
+    chosen = ai_for(user)
+    try:
+        await Agent(chosen.model, instructions="Reply with the single word: ready").run("Are you there?", model_settings=chosen.settings)
+    except Exception as exc:  # noqa: BLE001 - reported in words the student can act on
+        return {"ok": False, "reason": llm.why(exc)}
+    return {"ok": True}
+
+
 @app.post("/api/settings/ai/remove")
 def remove_ai_key(user: dict = Depends(current_user)):
     return user_keys.remove(user["id"])
@@ -698,7 +709,7 @@ async def polish_chat_notes(req: ChatNotes, user: dict = Depends(current_user)):
     try:
         return {"notes": await chat_notes.polish(user["id"], chosen, req.notes, req.name[:120], req.bank[:80], req.group[:80], req.title[:80])}
     except Exception as err:  # noqa: BLE001 - the notes stay as dictated
-        raise HTTPException(status_code=502, detail=f"Couldn't tidy the notes ({type(err).__name__}); they're kept as you said them.") from None
+        raise HTTPException(status_code=502, detail=f"Couldn't tidy the notes ({llm.why(err)}); they're kept as you said them.") from None
 
 
 class AssistantRequest(BaseModel):
@@ -718,7 +729,7 @@ async def with_thank_you_drafts(user: dict, chosen: llm.Chosen, out: dict) -> di
         try:
             out["drafts"].append(await thank_you.draft(user["id"], chosen, chat_id))
         except Exception as exc:  # a failed draft must not lose the filing that already happened
-            out["drafts"].append({"ok": False, "reason": f"Could not draft the thank-you ({type(exc).__name__})."})
+            out["drafts"].append({"ok": False, "reason": f"Could not draft the thank-you ({llm.why(exc)})."})
     return out
 
 

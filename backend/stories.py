@@ -20,7 +20,7 @@ from pydantic_ai.usage import UsageLimits
 
 from . import profile as user_profile
 from .db import connect, init_db
-from .llm import Chosen, usage_dict
+from .llm import Chosen, usage_dict, why
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS stories (
@@ -263,7 +263,7 @@ async def chat(user: dict, chosen: Chosen, message: str, history: list[dict]) ->
     except UsageLimitExceeded as exc:
         outcome, reply = "limit", f"Let's pause there for a moment (this turn hit its safety cap: {exc}). Anything I said was saved is saved; send your next message to carry on."
     except Exception as exc:
-        outcome, reply = "error", f"Something went wrong talking to the model ({type(exc).__name__}). Try sending that again."
+        outcome, reply = "error", f"Something went wrong talking to the model ({why(exc)}). Try sending that again."
     saved = [s["result"]["did"] for s in deps.steps if s["result"].get("ok") and s["result"].get("did")]
     u = usage or {}
     with connect() as conn:

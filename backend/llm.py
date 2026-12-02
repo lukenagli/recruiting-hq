@@ -64,3 +64,21 @@ def usage_dict(usage) -> dict:
         "output_tokens": usage.output_tokens or 0,
         "requests": getattr(usage, "requests", 0) or 0,
     }
+
+
+def why(exc: Exception) -> str:
+    """A model error in words a student can act on, to show in place of the exception's class name."""
+    from pydantic_ai.exceptions import ModelHTTPError
+
+    if isinstance(exc, ModelHTTPError):
+        body = str(exc.body or "").lower()
+        if exc.status_code in (401, 403):
+            return "your AI key was turned down by the provider, so it may have expired: update it in Settings > AI"
+        if exc.status_code == 402 or (exc.status_code == 429 and any(w in body for w in ("quota", "credit", "billing", "budget"))):
+            return "your AI key is out of credit: add credit with the provider, or use another key in Settings > AI"
+        if exc.status_code == 429:
+            return "the AI provider is busy right now: try again in a minute"
+        if exc.status_code >= 500:
+            return "the AI provider had a temporary problem: try again in a minute"
+        return f"the AI provider turned the request down (error {exc.status_code})"
+    return type(exc).__name__

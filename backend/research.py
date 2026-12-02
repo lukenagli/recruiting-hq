@@ -23,7 +23,7 @@ from . import schools
 from .db import connect, init_db
 from pydantic_ai import NativeOutput
 
-from .llm import Chosen, usage_dict
+from .llm import Chosen, usage_dict, why
 
 MAX_SEARCHES = 4
 LIMITS = UsageLimits(request_limit=4, total_tokens_limit=150_000)
@@ -105,7 +105,7 @@ async def look_up(uid: int, chosen: Chosen, person_id: int) -> dict | None:
     except UsageLimitExceeded as exc:
         outcome, reply = "limit", f"Stopped: this lookup hit its safety cap ({exc})."
     except Exception as exc:
-        outcome, reply = "error", f"The lookup failed ({type(exc).__name__}). Nothing was saved."
+        outcome, reply = "error", f"The lookup failed ({why(exc)}). Nothing was saved."
 
     u = usage or {}
     with connect() as conn:
@@ -139,7 +139,7 @@ def start(uid: int, chosen: Chosen, person_id: int) -> dict | None:
         try:
             out = await look_up(uid, chosen, person_id) or {"ok": False, "message": "That person is no longer in your tracker."}
         except Exception as exc:  # look_up records its own failures; this is the last resort
-            out = {"ok": False, "message": f"The lookup failed ({type(exc).__name__}). Nothing was saved."}
+            out = {"ok": False, "message": f"The lookup failed ({why(exc)}). Nothing was saved."}
         RUNNING[key] = {"running": False, "ok": out["ok"], "message": "" if out["ok"] else out["message"]}
 
     task = asyncio.create_task(run())

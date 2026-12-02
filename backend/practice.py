@@ -29,7 +29,7 @@ from . import reference as answer_library
 from . import profile as user_profile
 from .db import connect, init_db
 from .importer import same_question
-from .llm import Chosen, usage_dict
+from .llm import Chosen, usage_dict, why
 
 CATEGORIES = {  # what the user picks -> question types in the bank
     "Behavioral": ["Behavioral"],
@@ -537,7 +537,7 @@ async def grade(uid: int, chosen: Chosen | None, key: str, answer: str) -> dict 
             if not answer:
                 feedback = ""  # they asked to see the answer; no need to tell them they did not answer
         except Exception as exc:
-            outcome, feedback = "error", f"The AI grader failed ({type(exc).__name__}), so here is the reference instead."
+            outcome, feedback = "error", f"The AI grader failed ({why(exc)}), so here is the reference instead."
 
     if problem:
         explanation = problem.solution  # our worked solution is exact; the model's feedback sits above it
@@ -727,7 +727,7 @@ async def ask(uid: int, chosen: Chosen, attempt_id: int, question: str, history:
         result = await tutor.run(prompt, model=chosen.model, model_settings=chosen.settings, usage_limits=TUTOR_LIMITS)
         reply, usage = result.output.replace("**", "").replace("__", "").strip(), usage_dict(result.usage)
     except Exception as exc:
-        outcome, reply = "error", f"Couldn't answer that just now ({type(exc).__name__}). Try asking again."
+        outcome, reply = "error", f"Couldn't answer that just now ({why(exc)}). Try asking again."
     u = usage or {}
     with connect() as conn:
         conn.execute(

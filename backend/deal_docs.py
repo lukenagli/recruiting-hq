@@ -23,7 +23,7 @@ from pydantic_ai.capabilities import WebSearch
 from pydantic_ai.usage import UsageLimits
 
 from .db import connect, init_db
-from .llm import Chosen, usage_dict
+from .llm import Chosen, usage_dict, why
 
 MAX_FILE = 25_000_000
 MAX_SCANNED_PAGES = 30
@@ -256,7 +256,7 @@ async def fill_from_documents(uid: int, chosen: Chosen, deal_id: int) -> dict:
             try:
                 pages, used = await _transcribe(uid, chosen, d)
             except Exception as exc:
-                return {"ok": False, "reason": f"Could not read the scanned file {d['filename']} ({type(exc).__name__}). Nothing was changed."}
+                return {"ok": False, "reason": f"Could not read the scanned file {d['filename']} ({why(exc)}). Nothing was changed."}
             d["pages"], d["scanned"] = json.dumps(pages), "read"
             for k, v in (used or {}).items():
                 scan_usage[k] += v
@@ -304,7 +304,7 @@ async def fill_from_documents(uid: int, chosen: Chosen, deal_id: int) -> dict:
             kept.append((point, f, quote))
     except Exception as exc:
         outcome = "error"
-        message = f"Reading the documents failed ({type(exc).__name__}). Nothing was changed."
+        message = f"Reading the documents failed ({why(exc)}). Nothing was changed."
     with connect() as conn:
         for point, f, quote in kept:
             conn.execute(
@@ -390,7 +390,7 @@ async def find_online(uid: int, chosen: Chosen, deal_id: int) -> dict:
         message = (f"Found {len(kept)} point{'s' if len(kept) != 1 else ''} online. Ones from SEC filings or the companies' own "
                    "investor pages are marked official; everything else is marked as AI-found, so check it before you use it.")
     except Exception as exc:
-        outcome, message = "error", f"The web search failed ({type(exc).__name__}). Nothing was changed."
+        outcome, message = "error", f"The web search failed ({why(exc)}). Nothing was changed."
     with connect() as conn:
         for point, f, kind in kept:
             conn.execute(

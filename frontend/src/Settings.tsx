@@ -104,6 +104,21 @@ function AiCard({ ai, reload }: { ai: AiSettings; reload: () => void }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const on = !!ai.provider || ai.using_site_key
+  const [testing, setTesting] = useState(false)
+  const [tested, setTested] = useState<{ ok: boolean; reason?: string } | null>(null)
+
+  /** One tiny call with the saved key: says plainly if it expired or ran out of credit. */
+  async function test() {
+    setTesting(true)
+    setTested(null)
+    try {
+      setTested(await post<{ ok: boolean; reason?: string }>('/api/settings/ai/check', {}))
+    } catch (err) {
+      setTested({ ok: false, reason: (err as Error).message })
+    } finally {
+      setTesting(false)
+    }
+  }
 
   async function save(e: React.FormEvent) {
     e.preventDefault()
@@ -114,6 +129,7 @@ function AiCard({ ai, reload }: { ai: AiSettings; reload: () => void }) {
       setKey('')
       setOpen(false)
       reload()
+      test() // a new key is tried right away
     } catch (err) {
       setMessage((err as Error).message)
     } finally {
@@ -128,7 +144,13 @@ function AiCard({ ai, reload }: { ai: AiSettings; reload: () => void }) {
         <b aria-hidden>{on ? '✓' : '!'}</b>
         {ai.provider ? `On, using your ${keyName(ai.provider_label)} ending in ${ai.hint}.` : ai.using_site_key ? "On, using the site's own key." : 'Off: add your key so Recruiting HQ can read your email and write for you.'}
         {on && !open && <button className="link" onClick={() => setOpen(true)}>Change</button>}
+        {on && !open && (
+          <button className="link" onClick={test} disabled={testing}>
+            {testing ? 'Testing…' : 'Test the key'}
+          </button>
+        )}
       </p>
+      {tested && <p className={`notice ${tested.ok ? 'ok' : 'error'}`}>{tested.ok ? 'The key works.' : `It didn't work: ${tested.reason}.`}</p>}
       {open && (
         <form onSubmit={save} className="ai-form">
           <label className="field">

@@ -26,7 +26,7 @@ from pydantic_ai.usage import UsageLimits
 from . import deal_docs, schools
 from . import profile as user_profile
 from .db import connect, init_db
-from .llm import Chosen, usage_dict
+from .llm import Chosen, usage_dict, why
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS deal_recs (
@@ -218,7 +218,7 @@ async def recommend(uid: int, chosen: Chosen, scope: str = "") -> dict:
         n = len(_rank(found, banks, groups, scope))
         message = f"Found {n} deal{'s' if n != 1 else ''} that meet the Finance Club's must-haves."
     except Exception as exc:
-        outcome, message = "error", f"The search failed ({type(exc).__name__}). Try again."
+        outcome, message = "error", f"The search failed ({why(exc)}). Try again."
     if outcome == "ok":
         with connect() as conn:
             conn.execute("""INSERT INTO deal_recs (user_id, scope, created_at, data) VALUES (?, ?, ?, ?)

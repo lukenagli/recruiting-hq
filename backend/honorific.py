@@ -21,7 +21,7 @@ from pydantic_ai.usage import UsageLimits
 from . import shared
 from .cover_letters import _name_parts
 from .db import connect, init_db
-from .llm import Chosen, usage_dict
+from .llm import Chosen, usage_dict, why
 
 log = logging.getLogger("rhq.honorific")
 UNKNOWN = "none"  # worked out: the name and the web didn't settle it, so the student is asked ("?" was the first version's marker)
@@ -80,7 +80,7 @@ async def find(chosen: Chosen, uid: int, name: str, bank: str, title: str) -> st
     except UsageLimitExceeded as exc:
         outcome, reply = "limit", f"Stopped: the lookup hit its safety cap ({exc})."
     except Exception as exc:  # noqa: BLE001 - the greeting keeps the full name; tried again next time
-        outcome, reply, found = "error", f"The lookup failed ({type(exc).__name__}).", ""
+        outcome, reply, found = "error", f"The lookup failed ({why(exc)}).", ""
     u = usage or {}
     with connect() as conn:
         conn.execute(

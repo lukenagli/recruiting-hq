@@ -24,7 +24,7 @@ from pydantic_ai.usage import RunUsage, UsageLimits
 from . import normalize as nz
 from . import schools, templates
 from .db import connect, init_db
-from .llm import Chosen, usage_dict
+from .llm import Chosen, usage_dict, why
 
 # The bank overview's fixed fields, plus "Talking points" (what stands out, kept for cover letters, not shown in the overview).
 FACT_CATEGORIES = ["Spots for SOM", "Program", "Homework", "Final project", "Training", "Staffing", "Team size", "Offices",
@@ -1197,7 +1197,7 @@ async def run(user: dict, chosen: Chosen, message: str, history: list[dict], tra
         reply = f"I stopped because this request hit its safety cap ({exc}). Anything listed below was saved. Try a smaller request."
     except Exception as exc:
         outcome = "error"
-        reply = f"Something went wrong talking to the model ({type(exc).__name__}). Anything listed below was saved."
+        reply = f"Something went wrong talking to the model ({why(exc)}). Anything listed below was saved."
     if usage is None and spent is not None:
         usage = usage_dict(spent)
 

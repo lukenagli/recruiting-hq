@@ -27,7 +27,7 @@ from pydantic_ai.usage import UsageLimits
 
 from . import deal_docs, filing_pdf
 from .db import connect, init_db
-from .llm import Chosen, usage_dict
+from .llm import Chosen, usage_dict, why
 
 EDGAR_SEARCH = "https://efts.sec.gov/LATEST/search-index"
 DEAL_FORMS = {"8-K", "425", "DEFM14A", "PREM14A", "DEFA14A", "S-4", "S-4/A", "SC TO-T", "SC 14D9", "SC TO-C", "6-K", "10-K", "20-F", "ARS"}
@@ -369,7 +369,7 @@ async def _gather(uid: int, chosen: Chosen, deal_id: int) -> dict:
                 if got and got[1] == "pdf" and got[2] not in have:
                     await save(f.kind, f.title, got[0], "pdf", got[2], got[3] or f.page.strip())
         except Exception as exc:
-            notes.append(f"The search of the companies' sites failed ({type(exc).__name__}).")
+            notes.append(f"The search of the companies' sites failed ({why(exc)}).")
         # A slot still empty may be listed on a company page already found (a UK offer page lists every deal document).
         for kind, title in HUB_TITLES.items():
             if kind in company_pdf:
@@ -587,7 +587,7 @@ async def find_reading(uid: int, chosen: Chosen, deal_id: int) -> dict:
                 known.add(a.url.strip())
         message = f"Found {len(kept)} new piece{'s' if len(kept) != 1 else ''} worth reading."
     except Exception as exc:
-        outcome, message = "error", f"The search failed ({type(exc).__name__}). Nothing was added."
+        outcome, message = "error", f"The search failed ({why(exc)}). Nothing was added."
     with connect() as conn:
         for a in kept:
             conn.execute("""INSERT INTO deal_reading (user_id, deal_id, title, outlet, url, published, angle, takeaway, added_at)
